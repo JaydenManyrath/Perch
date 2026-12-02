@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
+// The route rejects expired listings (expires_at <= now), so "available" fixtures must
+// expire in the future relative to when the test runs, not on a fixed calendar date.
+const FUTURE_EXPIRY = new Date(Date.now() + 30 * 86_400_000).toISOString();
+
 const guard = vi.fn();
 const createServerSupabase = vi.fn();
 const createAdminClient = vi.fn();
@@ -47,7 +51,7 @@ function serverDb(opts: { userType?: string; listing?: unknown } = {}) {
         return thenable({
           data:
             opts.listing === undefined
-              ? { id: listingId, status: "available", expires_at: "2026-12-01T00:00:00.000Z", created_by: subletterId }
+              ? { id: listingId, status: "available", expires_at: FUTURE_EXPIRY, created_by: subletterId }
               : opts.listing,
           error: null,
         });
@@ -117,7 +121,7 @@ describe("POST /api/listings/[id]/book", () => {
 
   it("409s when the listing is not available", async () => {
     createServerSupabase.mockResolvedValue(
-      serverDb({ listing: { id: listingId, status: "taken", expires_at: "2026-12-01T00:00:00.000Z", created_by: subletterId } }),
+      serverDb({ listing: { id: listingId, status: "taken", expires_at: FUTURE_EXPIRY, created_by: subletterId } }),
     );
     createAdminClient.mockReturnValue(adminDb([]));
     const { POST } = await import("@/app/api/listings/[id]/book/route");
@@ -130,7 +134,7 @@ describe("POST /api/listings/[id]/book", () => {
 
   it("403s when the caller owns the listing", async () => {
     createServerSupabase.mockResolvedValue(
-      serverDb({ listing: { id: listingId, status: "available", expires_at: "2026-12-01T00:00:00.000Z", created_by: internId } }),
+      serverDb({ listing: { id: listingId, status: "available", expires_at: FUTURE_EXPIRY, created_by: internId } }),
     );
     createAdminClient.mockReturnValue(adminDb([]));
     const { POST } = await import("@/app/api/listings/[id]/book/route");

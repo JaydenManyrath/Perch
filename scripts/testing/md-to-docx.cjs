@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const d = require('docx');
-const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, Footer, PageNumber, LevelFormat, ImageRun } = d;
+const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, Footer, PageNumber, LevelFormat, ImageRun, PageBreak } = d;
 const [src, out] = process.argv.slice(2);
 const lines = fs.readFileSync(src, 'utf8').split('\n');
 // DOCX_STYLE=sheet: compact single-spaced Calibri for a study or prep sheet.
@@ -51,6 +51,7 @@ const children = []; let i = 0;
 while (i < lines.length) {
   const l = lines[i];
   if (!l.trim()) { i++; continue; }
+  if (l.trim() === '<!-- pagebreak -->') { children.push(new Paragraph({ children: [new PageBreak()] })); i++; continue; }
   if (l.startsWith('# ')) {
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: DOUBLE, children: runs(l.slice(2), { bold: true }) })); i++;
     const meta = lines[++i] || ''; // byline paragraph after blank
@@ -59,13 +60,13 @@ while (i < lines.length) {
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: DOUBLE, children: runs(parts.slice(1).join(' | ')) }));
     i++; continue;
   }
-  const img = l.match(/^!\[(.*)\]\((.*)\)$/);
+  const img = l.match(/^!\[(.*)\]\((.*?)\)(?:\{w=([\d.]+)\})?$/); // optional {w=inches}
   if (img) {
     const file = path.resolve(path.dirname(src), img[2]);
     const buf = fs.readFileSync(file);
     const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20); // PNG header
-    const width = 624, height = Math.round(width * h / w);
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120 }, children: [new ImageRun({ type: 'png', data: buf, transformation: { width, height } })] }));
+    const width = img[3] ? Math.round(Number(img[3]) * 96) : 624, height = Math.round(width * h / w);
+    children.push(new Paragraph({ alignment: AlignmentType.CENTER, keepNext: true, spacing: { before: 120 }, children: [new ImageRun({ type: 'png', data: buf, transformation: { width, height } })] }));
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { ...SINGLE, before: 80, after: 160 }, children: runs(img[1], { size: 20 }) }));
     i++; continue;
   }
@@ -73,7 +74,7 @@ while (i < lines.length) {
   if (l.startsWith('## ')) { children.push(new Paragraph({ keepNext: true, spacing: { ...DOUBLE, before: 120 }, children: runs(l.slice(3), { bold: true }) })); i++; continue; }
   if (l.startsWith('|')) { const rows = []; while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++]); children.push(table(rows)); continue; }
   if (l.startsWith('- ')) { while (i < lines.length && lines[i].startsWith('- ')) children.push(new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: DOUBLE, children: runs(lines[i++].slice(2)) })); continue; }
-  if (/^Table \d+\./.test(l)) { children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { ...SINGLE, before: 120, after: 120 }, children: runs(l, { size: 20 }) })); i++; continue; }
+  if (/^(Table|Figure) [A-Z]?\d+\./.test(l)) { children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { ...SINGLE, before: 120, after: 120 }, children: runs(l, { size: 20 }) })); i++; continue; }
   children.push(new Paragraph({ spacing: DOUBLE, indent: INDENT, children: runs(l) })); i++;
 }
 const doc = new Document({

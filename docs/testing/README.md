@@ -28,7 +28,7 @@ Perch". Everything here was produced specifically for the course.
 | Artifact | Path |
 | --- | --- |
 | Progress report (Part 2/4) | [progress-report.md](progress-report.md) |
-| Final report draft (Part 4/4) | [final-report.md](final-report.md) (template), [Perch_Testing_Final_Report.docx](Perch_Testing_Final_Report.docx) (filled by `python3 scripts/testing/render-final-report.py`) |
+| Final report (Part 4/4) | [final-report.md](final-report.md) (source) and [Perch_Testing_Final_Report.docx](Perch_Testing_Final_Report.docx) (`node scripts/testing/md-to-docx.cjs docs/testing/final-report.md docs/testing/Perch_Testing_Final_Report.docx`); figures in [report-figures/](report-figures/) |
 | Cross-technique analysis | [analysis.md](analysis.md) |
 | Baseline measurement of the existing suite | [baseline.md](baseline.md) |
 | FSM model: booking lifecycle | [fsm/booking-fsm.md](fsm/booking-fsm.md) |

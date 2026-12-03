@@ -1,4 +1,4 @@
-# Comparing Black-Box, White-Box, and Usage-Based Testing Techniques on Perch, a Full-Stack Housing and Social Platform for Interns: Final Report
+# Testing Perch with Black-Box, White-Box and Usage-Based Techniques
 
 Jayden Manyrath and Koen Gennis | CS 5314, Fall 2026 | Prof. Jeff Tian | Final Project Report | December 8, 2026
 

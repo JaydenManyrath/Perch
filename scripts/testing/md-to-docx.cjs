@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const d = require('docx');
-const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, Footer, PageNumber, LevelFormat, ImageRun, PageBreak } = d;
+const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, Footer, PageNumber, LevelFormat, ImageRun } = d;
 const [src, out] = process.argv.slice(2);
 const lines = fs.readFileSync(src, 'utf8').split('\n');
 // DOCX_STYLE=sheet: compact single-spaced Calibri for a study or prep sheet.
@@ -47,11 +47,13 @@ function table(rows) {
       margins: data.length > 30 ? { top: 10, bottom: 10, left: 60, right: 60 } : { top: 40, bottom: 40, left: 80, right: 80 },
       children: [new Paragraph({ spacing: SINGLE, keepNext: i < data.length - 1, keepLines: true, children: runs(c, { size: data.length > 30 ? 16 : data.length > 12 ? 17 : 20, bold: i === 0 }) })] })) })) });
 }
-const children = []; let i = 0;
+const children = []; let i = 0; let breakNext = false;
 while (i < lines.length) {
   const l = lines[i];
   if (!l.trim()) { i++; continue; }
-  if (l.trim() === '<!-- pagebreak -->') { children.push(new Paragraph({ children: [new PageBreak()] })); i++; continue; }
+  // Page break: the next paragraph starts on a new page. Done with pageBreakBefore rather than an
+  // empty paragraph holding a break, which Word can leave stranded as a blank page.
+  if (l.trim() === '<!-- pagebreak -->') { breakNext = true; i++; continue; }
   if (l.startsWith('# ')) {
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: DOUBLE, children: runs(l.slice(2), { bold: true }) })); i++;
     const meta = lines[++i] || ''; // byline paragraph after blank
@@ -70,8 +72,8 @@ while (i < lines.length) {
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { ...SINGLE, before: 80, after: 160 }, children: runs(img[1], { size: 20 }) }));
     i++; continue;
   }
-  if (l.startsWith('### ')) { children.push(new Paragraph({ keepNext: true, spacing: { ...DOUBLE, before: 80 }, children: runs(l.slice(4), { bold: true }) })); i++; continue; }
-  if (l.startsWith('## ')) { children.push(new Paragraph({ keepNext: true, spacing: { ...DOUBLE, before: 120 }, children: runs(l.slice(3), { bold: true }) })); i++; continue; }
+  if (l.startsWith('### ')) { children.push(new Paragraph({ pageBreakBefore: breakNext, keepNext: true, spacing: { ...DOUBLE, before: 80 }, children: runs(l.slice(4), { bold: true }) })); breakNext = false; i++; continue; }
+  if (l.startsWith('## ')) { children.push(new Paragraph({ pageBreakBefore: breakNext, keepNext: true, spacing: { ...DOUBLE, before: 120 }, children: runs(l.slice(3), { bold: true }) })); breakNext = false; i++; continue; }
   if (l.startsWith('|')) { const rows = []; while (i < lines.length && lines[i].startsWith('|')) rows.push(lines[i++]); children.push(table(rows)); continue; }
   if (l.startsWith('- ')) { while (i < lines.length && lines[i].startsWith('- ')) children.push(new Paragraph({ numbering: { reference: 'b', level: 0 }, spacing: DOUBLE, children: runs(lines[i++].slice(2)) })); continue; }
   if (/^(Table|Figure) [A-Z]?\d+\./.test(l)) { children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { ...SINGLE, before: 120, after: 120 }, children: runs(l, { size: 20 }) })); i++; continue; }

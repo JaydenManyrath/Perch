@@ -10,7 +10,7 @@ We tested Perch, a web app that helps interns find sublets, friends and events i
 
 Perch is a Next.js and Supabase web app for students relocating for a summer internship. A user onboards by uploading an offer letter, from which the app reads their pay and dates and estimates a rent budget. They then browse local events, swipe through a deck of sublets, request to book one, check whether it fits their budget, lease dates and commute on a "negotiate" screen, and message other interns. One of us developed Perch before the course; the other joined as an independent tester.
 
-Three parts of Perch carry most of the risk. Booking is state-dependent: a listing moves through requested, approved and booked, and the specification says a taken listing must never reappear and only one live booking may exist per listing. The housing rules are calculations over numbers and dates with many thresholds. Finally, every data call falls back to built-in sample ("fixture") data when the live server fails or no keys are set, which creates branches that normal use rarely reaches. Perch already had 499 automated tests, but they were written alongside features rather than from models, and nobody knew what kinds of defects they could catch. Our goal was to find defects in these risky areas and to compare which technique works best for which kind of feature. This report continues our progress report of October 29, which covered the FSM, PT and CFT work; Section 3 summarizes what changed since then.
+Three parts of Perch carry most of the risk. Booking is state-dependent: a listing moves through requested, approved and booked, and the specification says a taken listing must never reappear and only one live booking may exist per listing. The housing rules are calculations over numbers and dates with many thresholds. Finally, every data call falls back to built-in sample ("fixture") data when the live server fails or no keys are set, which creates branches that normal use rarely reaches. Our goal was to find defects in these risky areas and to compare which technique works best for which kind of feature. This report continues our progress report of October 29, which covered the FSM, PT and CFT work; Section 3 summarizes what changed since then.
 
 ## 2. Strategy and Baseline
 
@@ -30,7 +30,7 @@ Three parts of the plan changed. The volunteer pilot did not take place, so the 
 
 ### 4.1 Model
 
-We built the booking model from the project specification rather than from the code, so that the model could disagree with the implementation. The specification gave us three rules: a booking moves from requested to approved to booked, a taken or stale listing must never be offered again, and only one live booking may exist per listing. A state is the pair (latest booking status, listing status), which gives seven states: listed (S0), requested (S1), approved (S2), booked with the listing taken (S3), declined (S4), cancelled (S5) and stale (S6). Thirteen valid transitions connect them, shown in Figure 1. We also built an eight-state model of the onboarding screens, from uploading the offer letter (O1) and reviewing the fields the app read from it (O2) through account creation, connecting music and map history, adding a photo and finding friends, to done (O8). Its key rule is a guard on leaving the review screen: Continue may only be enabled once the required fields are filled in, every field the app was unsure about has been checked by the user, and the end date is not before the start date.
+We built the booking model from the project specification rather than from the code, so that the model could disagree with the implementation. The specification gave us three rules: a booking moves from requested to approved to booked, a taken or stale listing must never be offered again, and only one live booking may exist per listing. A state is the pair (latest booking status, listing status), which gives seven states: listed (S0), requested (S1), approved (S2), booked with the listing taken (S3), declined (S4), cancelled (S5) and stale (S6). Thirteen valid transitions connect them, shown in Figure 1. We also built an eight-state model of the onboarding screens (O1 to O8), whose key rule is that the user can only leave the review screen (O2) once every flagged field is checked and the end date is not before the start date.
 
 ![Figure 1. Booking state machine. Each arrow is one valid transition (T01-T13).](report-figures/fig1-booking-fsm.png){w=4.8}
 
@@ -67,7 +67,7 @@ Two observations stand out from these results. Half of the FSM defects (D03 to D
 
 ### 5.1 Model
 
-For the budget and housing rules we used partition testing with boundary testing. We split each input into valid and invalid equivalence classes and tested both sides of every boundary. The inputs were rent against the budget, salary and tax brackets, the cost-of-living index, the pay period written in the offer letter, the lease dates against the intern's stay, walking time and safety flags. We computed all expected values by hand from the specification and the published 2025 tax tables, not from the code's output, so a test could disagree with the code. For example, the budget rule passes rent up to the budget, flags rent up to 10% over, and fails anything beyond, so the boundary cases are $2,000, $2,001, $2,200 and $2,201 against a $2,000 budget. In total the model produced 78 test cases across the seven inputs. Table 3 shows part of the model.
+For the budget and housing rules we used partition testing with boundary testing. We split each input into valid and invalid equivalence classes and tested both sides of every boundary. The inputs were rent against the budget, salary and tax brackets, the cost-of-living index, the pay period written in the offer letter, the lease dates against the intern's stay, walking time and safety flags. We computed all expected values by hand from the specification and the published 2025 tax tables, not from the code's output, so a test could disagree with the code. In total the model produced 78 test cases across the seven inputs. Table 3 shows part of the model.
 
 | Input | Class | Example input | Expected | Test | Round 1 |
 | --- | --- | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ Table 3. Part of the partition model, with boundary cases and round 1 results.
 
 ### 5.2 Test cases and results
 
-The 78 PT tests found four defects. All ordinary calculations were correct; every defect was in an unusual or invalid class. The most serious was D09: an offer letter saying "$45.00 per hour" was read as a yearly salary of $45, so the app computed zero take-home pay and every listing failed the budget check. Weekly and monthly pay had the same problem, and since internship offers are often hourly we rated this high severity. The other three defects were in the negotiate feature: it ignored a budget the intern typed in when a salary was also present (D10), accepted malformed and backwards dates (D11), and then reported "Gap of NaN days" (D12). All four were fixed and all 78 tests pass. These results show why invalid classes need their own test cases: no number of tests with ordinary values would have found any of the four defects.
+The 78 PT tests found four defects. All ordinary calculations were correct; every defect was in an unusual or invalid class. The most serious was D09: an offer letter saying "$45.00 per hour" was read as a yearly salary of $45, so the app computed zero take-home pay and every listing failed the budget check. Weekly and monthly pay had the same problem, and since internship offers are often hourly we rated this high severity. The other three defects were in the negotiate feature: it ignored a budget the intern typed in when a salary was also present (D10), accepted malformed and backwards dates (D11), and then reported "Gap of NaN days" (D12). All four were fixed and all 78 tests pass.
 
 ## 6. Control Flow Testing: Expiry and Fallback Code
 
@@ -103,7 +103,7 @@ Table 4. Control flow graphs and their test results.
 
 ### 6.2 Test cases and results
 
-The expiry and transition code had no defects, but the CFT tests reached code the baseline never ran: the expiry job's route went from 0% to 87.5% branch coverage and the booking module from 75.4% to 85.6%. Figure 2 shows branch coverage per module for the original tests alone and with our tests added. Overall, branch coverage of the targeted modules rose from 77.3% to 82.8%. The largest gains were in the modules the original tests had skipped (the expiry route and the safety check), while modules that were already well covered, such as the freshness pass, changed little.
+The expiry and transition code had no defects, but the CFT tests reached code the baseline never ran. Figure 2 shows branch coverage per module for the original tests alone and with our tests added. Overall, branch coverage of the targeted modules rose from 77.3% to 82.8%. The largest gains were in the modules the original tests had skipped (the expiry route and the safety check), while modules that were already well covered, such as the freshness pass, changed little.
 
 ![Figure 2. Branch coverage per module: the original tests alone versus the original tests plus ours.](report-figures/fig2-coverage.png){w=5.2}
 
@@ -113,7 +113,7 @@ The fallback graph found one high-severity defect, D13. The client treated every
 
 ### 7.1 Model
 
-For usage-based testing we followed the Markov chain approach to usage-based statistical testing in [1, Sec. 10.4-10.5]: each state is a screen, each transition carries the probability that a user takes it, and test cases are end-to-end sessions formed by following the transitions. Where [1] selects sessions by probability thresholds, we drew sessions at random according to the transition probabilities, so that frequently used paths appear in the tests as often as we expect them in real use. The model covers nine screens plus a start and an exit state. Perch has no real users yet, so the probabilities are our own estimates based on the designed user journey (Table 3). Each row gives the chance of going from one screen to each next screen, and every row adds up to 1. From the model we computed the expected number of visits to each screen per session: about 5.3 screens in total, with the event feed (1.5 visits) and the sublet deck (1.2) used most and booking (0.18) used least. This means most of the generated sessions exercise the feed and the deck, so problems there matter most for reliability.
+For usage-based testing we built a Markov chain usage model: each state is a screen, each transition carries the probability that a user takes it, and each test case is a session formed by following the transitions at random according to those probabilities. The model covers nine screens plus a start and an exit state. Perch has no real users yet, so the probabilities are our own estimates based on the designed user journey (Table 3). Each row gives the chance of going from one screen to each next screen, and every row adds up to 1. From the model we computed the expected number of visits to each screen per session: about 5.3 screens in total, with the event feed (1.5 visits) and the sublet deck (1.2) used most and booking (0.18) used least.
 
 | From \ To | Onb. | Feed | Deck | Listing | Book | Neg. | Map | Msgs | Profile | Exit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ Table 5. Usage model: the probability of moving from each screen (row) to the ne
 
 ### 7.2 Test cases and results
 
-Each round generated 60 random sessions from the model and replayed each one in a real browser. A session failed if a screen did not load, the page crashed, the server returned an error, or a feature showed an error message. A typical session looks like Start, Feed, Sublet deck, Listing, Book, Exit, and the test script performs the matching click for each step and checks that the right screen appears. Reliability for a round is the fraction of sessions that passed, estimated with Nelson's input domain reliability model [1, Sec. 22.3]: R = 1 - f/n, where f of the n sessions failed. Two failures turned out to be bugs in our own test script rather than the app, so we excluded them. Table 6 shows the results.
+Each round generated 60 random sessions from the model and replayed each one in a real browser. A session failed if a screen did not load, the page crashed, the server returned an error, or a feature showed an error message. Reliability for a round is the fraction of sessions that passed,: R = 1 - f/n, where f of the n sessions failed. Two failures turned out to be bugs in our own test script rather than the app, so we excluded them. Table 6 shows the results.
 
 | Round | Code tested | Failed sessions | Reliability | Defect found |
 | --- | --- | --- | --- | --- |
@@ -166,11 +166,11 @@ The main result is that no defect was found by two techniques. Each technique fo
 
 Coverage and defects did not line up. CFT added the most coverage but found only one defect, while PT found four defects in code the original tests already covered well. Coverage tells us which code was run, not whether the tests checked the right things.
 
-Classifying the defects by the Orthogonal Defect Classification (ODC) defect types described in [1, Sec. 20.2], half of the 16 defects were Checking defects, meaning missing checks: rules in the specification that were not enforced everywhere, such as the one-booking-per-listing rule on the sample-data path. Three were rated high severity (D09, D13 and D15), eight medium and five low. Quality improved across the rounds: 25 tests failed in round 1 and none fail now, none of the 499 original tests broke, and usage-based reliability rose from 0.83 to 1.00. The full defect list is in Appendix A. Finally, to make sure our tests catch real problems rather than being written to pass, we re-ran them on the original code: they fail there and pass on the fixed code.
+Classifying the defects by Orthogonal Defect Classification (ODC) type, half of the 16 defects were Checking defects, meaning missing checks: rules in the specification that were not enforced everywhere, such as the one-booking-per-listing rule on the sample-data path. Three were rated high severity (D09, D13 and D15), eight medium and five low. Quality improved across the rounds: 25 tests failed in round 1 and none fail now, none of the 499 original tests broke, and usage-based reliability rose from 0.83 to 1.00. The full defect list is in Appendix A.
 
 ## 9. Lessons Learned
 
-First, building a model finds defects on its own: we found the missing cancel feature (D07) just by drawing the state machine. Second, every version of a rule has to be tested. Half of the FSM defects were in the sample-data path, which we would have skipped if we had tested only the live code. Third, white-box and usage-based testing catch things black-box tests cannot: CFT found a fake success that looked correct on screen, and UBST found a feature that only broke in the app's default mode. Finally, browser tests need their failures checked by hand, since two of our usage failures were mistakes in our own test script.
+First, building a model finds defects on its own: we found the missing cancel feature (D07) just by drawing the state machine. Second, every version of a rule has to be tested, since half of the FSM defects were in the sample-data path. Third, white-box and usage-based testing catch things black-box tests cannot: CFT found a fake success that looked correct on screen, and UBST found a feature that only broke in the app's default mode. Finally, browser tests need their failures checked by hand, since two of our usage failures were mistakes in our own test script.
 
 ## 10. Follow-Up Actions
 
@@ -179,12 +179,6 @@ The usage probabilities are estimates, so the next step is to collect real usage
 ## 11. Summary
 
 We tested Perch with four techniques, each matched to one kind of risk. Against an existing suite that found nothing, we found 16 defects, including three of high severity, and each technique found different defects from the others. All 16 were fixed and retested, branch coverage of the targeted code rose from 77.3% to 82.8%, and usage-based reliability rose from 0.83 to 1.00. Our conclusion is that these techniques complement each other, so combining them by type of risk finds far more than adding more tests of one kind.
-
-<!-- pagebreak -->
-
-## Reference
-
-[1] J. Tian, *Software Quality Engineering: Testing, Quality Assurance, and Quantifiable Improvement*. Hoboken, NJ: Wiley-IEEE Computer Society Press, 2005.
 
 <!-- pagebreak -->
 
